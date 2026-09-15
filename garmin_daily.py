@@ -130,8 +130,9 @@ def main():
                 "dist_km": round(a.get("distance", 0) / 1000, 2),
                 "dur_min": round(a.get("duration", 0) / 60),
                 "avg_hr": a.get("averageHR"),
-                "pace_min_km": round(a.get("averagePace", 0) / 60, 2)
-                if a.get("averagePace")
+                # Garmin returns averageSpeed (m/s); older payloads had averagePace
+                "pace_min_km": round(1000 / spd / 60, 2)
+                if (spd := (a.get("averageSpeed") or a.get("avgSpeed")))
                 else None,
             }
             for a in acts
@@ -146,7 +147,9 @@ def main():
             daily = sleep.get("dailySleepDTO")
             report["sleep"] = {
                 "sleep_time": daily.get("sleepTime"),
-                "sleep_score": daily.get("sleepScore"),
+                "sleep_score": (daily.get("sleepScores") or {})
+                .get("overall", {})
+                .get("value"),
                 "total_sleep_seconds": daily.get("sleepTimeSeconds"),
             }
         else:
