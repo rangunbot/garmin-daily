@@ -29,6 +29,30 @@ except ImportError:
     else:
         raise
 
+
+def enable_verbose_logging(api):
+    """Wrap the central API dispatcher to print request URLs + status to stderr.
+
+    GarminConnect lib uses self._fresh_api_session() per call, so requests-level
+    event hooks won't capture everything. Every data endpoint the briefing uses
+    flows through _run_request(), so wrapping it gives full coverage without
+    patching the library.
+    """
+    orig = api.client._run_request
+
+    def wrapped(method, path, **kwargs):
+        sys.stderr.write(f"[verbose] {method.upper()} {path}\n")
+        sys.stderr.flush()
+        resp = orig(method, path, **kwargs)
+        try:
+            sys.stderr.write(f"[verbose]   -> {getattr(resp, 'status_code', '?')}\n")
+        except Exception:
+            pass
+        sys.stderr.flush()
+        return resp
+
+    api.client._run_request = wrapped
+
 ENV_PATH = os.path.expanduser(os.environ.get("GARMIN_ENV", "~/.garmin.env"))
 SESSION_PATH = os.path.expanduser(
     os.environ.get("GARMIN_SESSION_PATH", "~/.garmin_session.json")
@@ -54,6 +78,7 @@ def load_env(path):
 
 
 def main():
+    verbose = "--verbose" in sys.argv
     creds = load_env(ENV_PATH)
     email = creds.get("GARMIN_EMAIL") or os.environ.get("GARMIN_EMAIL")
     pwd = creds.get("GARMIN_PASSWORD") or os.environ.get("GARMIN_PASSWORD")
@@ -63,6 +88,8 @@ def main():
     today = datetime.now().strftime("%Y-%m-%d")
 
     api = Garmin(email, pwd, is_cn=False)
+    if verbose:
+        enable_verbose_logging(api)
     if os.path.exists(SESSION_PATH):
         try:
             api.client.load(SESSION_PATH)
