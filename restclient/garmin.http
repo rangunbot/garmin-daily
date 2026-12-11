@@ -1,0 +1,131 @@
+# -*- mode: restclient -*-
+#
+# Garmin Connect over plain HTTP, for Emacs REST Client.
+#
+# This is a TEMPLATE. Do not paste a real token in here — render a working
+# copy instead, which fills in :token, :user and the date variables:
+#
+#     ~/venvs/garmin/bin/python garmin_http.py render     # -> ~/.garmin.http
+#
+# or, from Emacs, M-x garmin-restclient-open (see restclient/garmin-restclient.el).
+#
+# The token is a Garmin DI OAuth2 bearer JWT and lives about 24 hours. 401 means
+# re-render, not "fix the headers".
+#
+# Auth is one header: Authorization: Bearer <token>.  Everything else the
+# mobile app sends (X-Garmin-*, custom User-Agent) turns out to be optional —
+# verified against every endpoint below.  Accept: application/json is only
+# there so the response is JSON rather than an error page.
+#
+# Endpoints and parameter names were captured from a live session, not copied
+# from memory. `{user}` is your Garmin GUID (displayName), substituted by the
+# renderer.
+
+:host = https://connectapi.garmin.com
+:user = 00000000-0000-0000-0000-000000000000
+:token = PASTE-BEARER-TOKEN-HERE
+:today = 2026-01-01
+:week_ago = 2025-12-25
+:activity_id = 0
+
+##############################################################################
+# Health: what the daily briefing reads
+##############################################################################
+
+# Is the token alive? 200 = yes, 401 = re-render.
+GET {{host}}/userprofile-service/userprofile/user-settings
+Authorization: Bearer {{token}}
+Accept: application/json
+
+###
+
+GET {{host}}/hrv-service/hrv/{{today}}
+Authorization: Bearer {{token}}
+Accept: application/json
+
+###
+
+# VO2max, training status, load balance (mostRecentTrainingLoadBalance)
+GET {{host}}/metrics-service/metrics/trainingstatus/aggregated/{{today}}
+Authorization: Bearer {{token}}
+Accept: application/json
+
+###
+
+GET {{host}}/metrics-service/metrics/trainingreadiness/{{today}}
+Authorization: Bearer {{token}}
+Accept: application/json
+
+###
+
+GET {{host}}/metrics-service/metrics/racepredictions/latest/{{user}}
+Authorization: Bearer {{token}}
+Accept: application/json
+
+###
+
+GET {{host}}/wellness-service/wellness/dailySleepData/{{user}}?date={{today}}&nonSleepBufferMinutes=60
+Authorization: Bearer {{token}}
+Accept: application/json
+
+###
+
+GET {{host}}/usersummary-service/usersummary/daily/{{user}}?calendarDate={{today}}
+Authorization: Bearer {{token}}
+Accept: application/json
+
+###
+
+# Laktatschwelle. `speed` has no trustworthy unit — see README.
+GET {{host}}/biometric-service/biometric/latestLactateThreshold
+Authorization: Bearer {{token}}
+Accept: application/json
+
+###
+
+GET {{host}}/metrics-service/metrics/maxmet/daily/{{today}}/{{today}}
+Authorization: Bearer {{token}}
+Accept: application/json
+
+###
+
+GET {{host}}/personalrecord-service/personalrecord/prs/{{user}}
+Authorization: Bearer {{token}}
+Accept: application/json
+
+##############################################################################
+# Activities
+##############################################################################
+
+# Newest runs first. Drop activityType for everything (cycling, HIIT, fishing).
+GET {{host}}/activitylist-service/activities/search/activities?startDate={{week_ago}}&endDate={{today}}&start=0&limit=20&activityType=running
+Authorization: Bearer {{token}}
+Accept: application/json
+
+###
+
+GET {{host}}/activitylist-service/activities/search/activities?startDate={{week_ago}}&endDate={{today}}&start=0&limit=20
+Authorization: Bearer {{token}}
+Accept: application/json
+
+###
+
+GET {{host}}/activitylist-service/activities/count?activityType=running
+Authorization: Bearer {{token}}
+Accept: application/json
+
+###
+
+# Single activity. Set :activity_id above, or copy the id from the list response.
+GET {{host}}/activity-service/activity/{{activity_id}}
+Authorization: Bearer {{token}}
+Accept: application/json
+
+##############################################################################
+# Devices
+##############################################################################
+
+# Which device id owns the load balance block in the trainingstatus response.
+GET {{host}}/device-service/deviceregistration/devices
+Authorization: Bearer {{token}}
+Accept: application/json

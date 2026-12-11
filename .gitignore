@@ -8,3 +8,8 @@ __pycache__/
 _pull.py
 _wlog.py
 _vox_probe.py
+# byte-compiled elisp
+*.elc
+# rendered restclient files are credentials, never commit them
+*.rendered.http
+.garmin.http

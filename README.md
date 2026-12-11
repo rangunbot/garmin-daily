@@ -5,10 +5,12 @@ load balance. No scraping, no browser, no exported ZIP files — just the
 undocumented API the Garmin app itself uses, via
 [`garminconnect`](https://pypi.org/project/garminconnect/).
 
-Two entry points:
+Three entry points:
 
 - `garmintool.py` — the toolkit, for looking at things.
 - `garmin_daily.py` — one JSON blob per day, for a scheduler.
+- `garmin_http.py` + `restclient/` — the same API as hand-sendable HTTP
+  requests, for Emacs REST Client.
 
 ## Why this exists
 
@@ -73,6 +75,54 @@ KW46 09.11.–15.11.     7.3 km  2 run(s)  [full]
 KW50 07.12.–13.12.     8.1 km  1 run(s)  [running]
 ```
 
+## Emacs REST Client
+
+Sometimes you want to poke at the API by hand instead of reading a formatted
+report: send one request, look at the raw JSON, change a query parameter. That
+is what `restclient/` is for.
+
+```sh
+$PY garmin_http.py render          # -> ~/.garmin.http, mode 600
+$PY garmin_http.py check           # token expiry + one live call
+$PY garmin_http.py token           # just the bearer token
+$PY garmin_http.py curl            # the same calls as curl one-liners
+```
+
+`restclient/garmin.http` is the template and the documentation; `render` only
+rewrites its six `:name = value` lines (host, user, token, today, week_ago,
+activity_id). Then open the rendered copy in Emacs:
+
+```
+C-x C-f ~/.garmin.http RET M-x restclient-mode RET
+C-c C-c          ; send the request under point
+```
+
+Or let Emacs do the rendering, so the buffer is never stale:
+
+```elisp
+(add-to-list 'load-path "~/src/garmin-daily/restclient")
+(require 'garmin-restclient)
+(with-eval-after-load 'restclient
+  (define-key restclient-mode-map (kbd "C-c C-r") #'garmin-restclient-render-here))
+```
+
+`M-x garmin-restclient-open` renders and opens the collection;
+`garmin-restclient-render-here` re-renders in place when a request starts
+returning 401.
+
+Two things worth knowing before you debug the wrong thing:
+
+- **The token is a JWT with a ~24 hour life.** 401 does not mean "wrong
+  headers", it means "re-render". `render` prints the expiry so you know.
+- **Only two headers are required.** `Authorization: Bearer <token>` and
+  `Accept: application/json`. All the `X-Garmin-*` headers and the mobile
+  User-Agent that the app sends are optional — verified against every endpoint
+  in the collection. That is why the file stays readable.
+
+A rendered file is a live credential. It is written `0600`, outside the repo,
+and `render` refuses to write it inside a git worktree unless you pass
+`--force`.
+
 ## Design notes
 
 Three rules, all of them learned by getting them wrong:
@@ -106,6 +156,9 @@ Smaller ones, worth knowing before touching the code:
   `balancedLow`/`balancedUpper`.
 - The lactate-threshold endpoint's `speed` field has no trustworthy unit; a pace
   is only printed when the value falls inside a plausible running range.
+- The endpoint paths in `restclient/garmin.http` were captured from a live
+  session (they pass through `client._run_request()`), not copied from memory.
+  Garmin moves paths around; re-capture rather than trust the file.
 - Load balance lives inside `get_training_status()` under
   `mostRecentTrainingLoadBalance.metricsTrainingLoadBalanceDTOMap` — per device,
   keyed by device id, with `primaryTrainingDevice` marking the one to read.
