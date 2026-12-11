@@ -3,3 +3,8 @@ __pycache__/
 .env
 *.env
 .garmin_session*
+# local scratch, not part of the tool
+.verbose.log
+_pull.py
+_wlog.py
+_vox_probe.py
